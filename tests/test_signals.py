@@ -40,7 +40,7 @@ class ReliabilityScoreTests(unittest.TestCase):
         self.assertEqual(status, "Strong historical support")
         self.assertFalse(checks["Holdout accuracy is within 1 percentage point of baseline"])
 
-    def test_two_checks_give_mixed_support(self):
+    def test_zero_checks_give_weak_support(self):
         test = {"Accuracy": 0.40}
         wf = dict(self.walk_forward, **{
             "Mean Test Accuracy": 0.40,
