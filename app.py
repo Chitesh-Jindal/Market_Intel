@@ -298,6 +298,12 @@ with tabs[2]:
 
 with tabs[3]:
     st.subheader("One-day strategy backtesting")
+    if presentation_mode:
+        st.info(
+            "Presentation Demo Mode changes only the latest direction label. "
+            "Historical backtesting continues to use the research thresholds and "
+            "out-of-sample test probabilities."
+        )
     test_rows = labelled.loc[modelling["X_test"].index]
     equity, backtest_metrics, counts = run_backtest(
         test_rows,
