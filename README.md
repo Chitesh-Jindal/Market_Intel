@@ -117,6 +117,8 @@ Before displaying BUY or SELL / AVOID, the app applies a historical screening ga
 
 The app displays each check as PASS or FAIL. These are screening guardrails, not a statistical significance test or a guarantee of profitability. Probabilities are not guaranteed to be calibrated.
 
+For presentations, an optional **Presentation Demo Mode** is available in the sidebar. It displays a demo BUY direction when the latest model probability is at least 50%, and a demo SELL direction otherwise. This bypasses the historical reliability gate for the displayed label only. The mode is visibly marked as demo-only and does not change model training, evaluation results, or backtesting. It must not be presented as a validated trading recommendation.
+
 ### Backtesting
 
 Because a signal is available only after the current session closes, simulated positions enter at the next session's open and exit at that session's close. Transaction costs are included. The ML backtest uses the same BUY and SELL probability boundaries displayed in the dashboard. Results are compared with Buy & Hold and Momentum strategies.
