@@ -12,8 +12,6 @@ from market_intel.ml_pipeline import (
 from market_intel.evaluation import evaluate_test, build_feature_importance
 from market_intel.backtesting import run_backtest
 from market_intel.signals import (
-    BUY_PROBABILITY_FLOOR,
-    SELL_PROBABILITY_CEILING,
     evaluate_historical_reliability,
     get_signal_thresholds,
     classify_signal,
