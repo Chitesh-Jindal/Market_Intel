@@ -11,6 +11,11 @@ from market_intel.ml_pipeline import (
 )
 from market_intel.evaluation import evaluate_test, build_feature_importance
 from market_intel.backtesting import run_backtest
+from market_intel.signals import (
+    evaluate_historical_reliability,
+    get_signal_thresholds,
+    classify_signal,
+)
 from threadpoolctl import threadpool_limits
 
 st.set_page_config(page_title="Market Intel", page_icon="📈", layout="wide")
@@ -91,35 +96,21 @@ test_metrics, baseline_metrics, confusion, test_predictions = evaluate_test(
 )
 
 wf = walk_forward["summary"]
-holdout_accuracy_edge = test_metrics["Accuracy"] > baseline_metrics["Baseline Accuracy"]
-walk_forward_gate = (
-    wf["Mean Test Accuracy"] > wf["Mean Baseline Accuracy"]
-    and wf["Mean Balanced Accuracy"] >= 0.52
-    and wf["Mean ROC-AUC"] >= 0.52
-    and wf["Folds Beating Baseline"] >= 3
+historical_edge_confirmed, reliability_checks = evaluate_historical_reliability(
+    test_metrics, baseline_metrics, wf
 )
-historical_edge_confirmed = holdout_accuracy_edge and walk_forward_gate
+buy_signal_threshold, sell_signal_threshold = get_signal_thresholds(selected_threshold)
 
 if latest_probability >= selected_threshold:
     direction = "Positive"
 else:
     direction = "Non-positive"
 
-if not historical_edge_confirmed:
-    action = "HOLD — INSUFFICIENT HISTORICAL EDGE"
-    action_message = (
-        "The model has not passed the combined held-out and repeated walk-forward checks. "
-        "Treat its direction estimate as experimental, not as a trading recommendation."
-    )
-elif latest_probability >= max(0.60, selected_threshold):
-    action = "BUY SIGNAL"
-    action_message = "The probability clears both the selected classification threshold and the cautious BUY band."
-elif latest_probability <= min(0.40, selected_threshold):
-    action = "SELL / AVOID"
-    action_message = "The probability clears both the selected classification threshold and the cautious SELL band."
-else:
-    action = "HOLD"
-    action_message = "The probability does not show enough separation for a strong directional action."
+action, action_message = classify_signal(
+    latest_probability,
+    selected_threshold,
+    historical_edge_confirmed,
+)
 
 tabs = st.tabs([
     "Dashboard", "1-Day Prediction", "Model Evaluation",
@@ -162,9 +153,10 @@ with tabs[1]:
 
     st.progress(min(max(latest_probability, 0.0), 1.0))
     st.caption(
-        "BUY requires probability ≥60% and above the selected threshold. "
-        "SELL / AVOID requires probability ≤40% and below the selected threshold. "
-        "Otherwise the action is HOLD. Probability is not a calibrated guarantee."
+        f"BUY requires probability ≥{buy_signal_threshold:.1%}; "
+        f"SELL / AVOID requires probability ≤{sell_signal_threshold:.1%}. "
+        "The validation-selected threshold can make these bands stricter. "
+        "Otherwise the action is HOLD. Model probabilities are not guaranteed to be calibrated."
     )
     st.info(
         "Prediction target: whether the next trading session's close-to-close return "
@@ -197,15 +189,21 @@ with tabs[2]:
         f"Beats fold baseline: **{wf['Folds Beating Baseline']}/{wf['Folds']}**"
     )
     st.caption(
-        "The app requires a positive walk-forward accuracy edge, at least 3 of 4 folds "
-        "above their baselines, and mean balanced accuracy and ROC-AUC of at least 0.52 "
-        "before enabling BUY/SELL labels. These are conservative display guardrails, "
-        "not a formal statistical significance test."
+        "The relaxed reliability screen allows holdout and walk-forward accuracy to be "
+        "within 1 percentage point below their majority baselines, requires mean "
+        "balanced accuracy and ROC-AUC of at least 0.51, and requires at least half "
+        "the valid walk-forward folds (minimum two) to beat baseline. These are "
+        "display guardrails, not a statistical significance test or a profitability guarantee."
     )
-    if walk_forward_gate and holdout_accuracy_edge:
-        st.success("The model passed the historical reliability checks for this stock and period.")
+    gate_table = pd.DataFrame([
+        {"Reliability check": name, "Status": "PASS" if passed else "FAIL"}
+        for name, passed in reliability_checks.items()
+    ])
+    st.dataframe(gate_table, hide_index=True, use_container_width=True)
+    if historical_edge_confirmed:
+        st.success("The model passed the historical screening checks for this stock and period.")
     else:
-        st.warning("The model has not demonstrated a consistent edge. Keep the live recommendation at HOLD.")
+        st.warning("At least one historical screening check failed. BUY/SELL labels remain disabled.")
 
     st.dataframe(
         walk_forward["fold_results"].style.format({
@@ -281,7 +279,8 @@ with tabs[3]:
     equity, backtest_metrics, counts = run_backtest(
         test_rows,
         modelling["test_probabilities"],
-        buy_threshold=0.60,
+        buy_threshold=buy_signal_threshold,
+        sell_threshold=sell_signal_threshold,
     )
     st.markdown("**Growth of ₹1 over the held-out test period**")
     st.line_chart(equity, use_container_width=True)
@@ -325,7 +324,7 @@ with tabs[4]:
 
         **Walk-forward robustness:** four expanding-window folds, each with a training period, later validation period for model/threshold selection, and subsequent untouched test period. Each fold uses a training-majority baseline.
 
-        **Reliability gate:** directional actions are enabled only if the single holdout beats its baseline, walk-forward mean accuracy beats its mean baseline, at least three of four folds beat their own baselines, and mean balanced accuracy and ROC-AUC are each at least 0.52. These are conservative display guardrails, not a formal statistical significance test. Otherwise the app shows HOLD / insufficient historical edge.
+        **Reliability screen:** directional actions are enabled when holdout and walk-forward accuracy are each no more than 1 percentage point below their majority baselines, mean walk-forward balanced accuracy and ROC-AUC are at least 0.51, and at least half the valid walk-forward folds (minimum two) beat baseline. These are relaxed display guardrails, not a formal statistical significance test. Otherwise the app shows HOLD / insufficient historical evidence.
 
         **Backtest execution:** features use information through close(t); trades enter at next session's open and exit at next session's close. This avoids assuming an impossible fill at an already-observed close.
 
