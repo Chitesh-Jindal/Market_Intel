@@ -16,7 +16,7 @@ It investigates whether information available at the end of a trading session ca
 - Chronological train/validation/test evaluation with validation-based model and threshold selection
 - Expanding-window walk-forward evaluation
 - Transaction-cost-aware backtesting against Buy & Hold and Momentum baselines
-- Conservative HOLD behaviour when historical reliability checks are not met
+- Transparent reliability checks with moderately relaxed BUY/SELL eligibility rules
 
 ## Project structure
 
@@ -25,11 +25,14 @@ Market_Intel/
 ├── app.py                      # Streamlit application and dashboard
 ├── market_intel/
 │   ├── __init__.py
+│   ├── signals.py               # BUY/SELL decision rules and reliability checks
 │   ├── data_loader.py           # Historical market data retrieval
 │   ├── technical_analysis.py    # Technical indicators and features
 │   ├── ml_pipeline.py           # Dataset construction and model evaluation
 │   ├── evaluation.py            # Holdout metrics and feature importance
 │   └── backtesting.py           # Strategy simulation and performance metrics
+├── tests/
+│   └── test_signals.py           # Unit tests for signal and reliability rules
 ├── requirements.txt             # Python dependencies
 ├── runtime.txt                  # Hosted runtime configuration
 ├── .gitignore
@@ -100,9 +103,23 @@ Features are calculated using information available through the current session'
 - Expanding-window walk-forward folds test performance across multiple later periods.
 - Results are compared with majority-class baselines.
 
+### Signal decisions and reliability checks
+
+The dashboard keeps a neutral HOLD zone rather than treating every model classification as a trade. The BUY probability floor is 55% and the SELL / AVOID ceiling is 45%; the validation-selected classification threshold can make either boundary stricter. A BUY requires a probability at or above the higher of 55% and the selected threshold. A SELL / AVOID requires a probability at or below the lower of 45% and the selected threshold.
+
+Before displaying BUY or SELL / AVOID, the app applies a historical screening gate:
+
+- Holdout accuracy may be no more than 1 percentage point below the training-majority baseline.
+- Mean walk-forward accuracy may be no more than 1 percentage point below its mean fold baseline.
+- Mean walk-forward balanced accuracy must be at least 0.51.
+- Mean walk-forward ROC-AUC must be at least 0.51.
+- At least half of the valid walk-forward folds, with a minimum of two, must beat their own majority baseline.
+
+The app displays each check as PASS or FAIL. These are screening guardrails, not a statistical significance test or a guarantee of profitability. Probabilities are not guaranteed to be calibrated.
+
 ### Backtesting
 
-Because a signal is available only after the current session closes, simulated positions enter at the next session's open and exit at that session's close. Transaction costs are included. Results are compared with Buy & Hold and Momentum strategies.
+Because a signal is available only after the current session closes, simulated positions enter at the next session's open and exit at that session's close. Transaction costs are included. The ML backtest uses the same BUY and SELL probability boundaries displayed in the dashboard. Results are compared with Buy & Hold and Momentum strategies.
 
 The classification target (close-to-close) and simulated trade return (next-open-to-close) are related but not identical measurements.
 
