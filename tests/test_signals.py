@@ -9,7 +9,7 @@ from market_intel.signals import (
 
 class ReliabilityScoreTests(unittest.TestCase):
     def setUp(self):
-        self.test_metrics = {"Accuracy": 0.54}
+        self.test_metrics = {"Accuracy": 0.539}
         self.baseline_metrics = {"Baseline Accuracy": 0.55}
         self.walk_forward = {
             "Folds": 4,
