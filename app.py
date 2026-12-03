@@ -32,8 +32,23 @@ with st.sidebar:
         ],
     )
     period = st.selectbox("Historical data", ["2y", "3y", "5y"], index=2)
+    presentation_mode = st.toggle(
+        "Presentation demo mode",
+        value=False,
+        help=(
+            "Shows a directional BUY/SELL demo label using a 50% probability cutoff. "
+            "It bypasses historical reliability checks and is not a validated trading signal."
+        ),
+    )
     analyse = st.button("Run Market Intel", type="primary", use_container_width=True)
     st.caption("The model predicts the next trading session only.")
+
+if presentation_mode:
+    st.warning(
+        "PRESENTATION DEMO MODE: directional labels use a simple 50% probability cutoff "
+        "and bypass the historical reliability gate. They are illustrative model outputs, "
+        "not validated trading recommendations."
+    )
 
 
 @st.cache_data(ttl=1800, show_spinner=False)
@@ -110,6 +125,7 @@ action, action_message = classify_signal(
     latest_probability,
     selected_threshold,
     historical_edge_confirmed,
+    presentation_mode=presentation_mode,
 )
 
 tabs = st.tabs([
@@ -144,20 +160,27 @@ with tabs[1]:
     p2.metric("Probability of positive return", f"{latest_probability * 100:.1f}%")
     p3.metric("Validation-selected threshold", f"{selected_threshold:.3f}")
 
-    if action == "BUY SIGNAL":
+    if action == "BUY SIGNAL" or action.startswith("DEMO BUY"):
         st.success(f"{action} — {action_message}")
-    elif action == "SELL / AVOID":
+    elif action == "SELL / AVOID" or action.startswith("DEMO SELL"):
         st.error(f"{action} — {action_message}")
     else:
         st.warning(f"{action} — {action_message}")
 
     st.progress(min(max(latest_probability, 0.0), 1.0))
-    st.caption(
-        f"BUY requires probability ≥{buy_signal_threshold:.1%}; "
-        f"SELL / AVOID requires probability ≤{sell_signal_threshold:.1%}. "
-        "The validation-selected threshold can make these bands stricter. "
-        "Otherwise the action is HOLD. Model probabilities are not guaranteed to be calibrated."
-    )
+    if presentation_mode:
+        st.caption(
+            "DEMO ONLY: probability ≥50% displays a demo BUY direction; probability <50% "
+            "displays a demo SELL direction. The historical reliability gate is bypassed "
+            "for this label only. Model probabilities are not guaranteed to be calibrated."
+        )
+    else:
+        st.caption(
+            f"BUY requires probability ≥{buy_signal_threshold:.1%}; "
+            f"SELL / AVOID requires probability ≤{sell_signal_threshold:.1%}. "
+            "The validation-selected threshold can make these bands stricter. "
+            "Otherwise the action is HOLD. Model probabilities are not guaranteed to be calibrated."
+        )
     st.info(
         "Prediction target: whether the next trading session's close-to-close return "
         "will be positive (class 1) or non-positive (class 0)."
@@ -275,6 +298,12 @@ with tabs[2]:
 
 with tabs[3]:
     st.subheader("One-day strategy backtesting")
+    if presentation_mode:
+        st.info(
+            "Presentation Demo Mode changes only the latest direction label. "
+            "Historical backtesting continues to use the research thresholds and "
+            "out-of-sample test probabilities."
+        )
     test_rows = labelled.loc[modelling["X_test"].index]
     equity, backtest_metrics, counts = run_backtest(
         test_rows,
@@ -324,7 +353,9 @@ with tabs[4]:
 
         **Walk-forward robustness:** four expanding-window folds, each with a training period, later validation period for model/threshold selection, and subsequent untouched test period. Each fold uses a training-majority baseline.
 
-        **Reliability screen:** directional actions are enabled when holdout and walk-forward accuracy are each no more than 1 percentage point below their majority baselines, mean walk-forward balanced accuracy and ROC-AUC are at least 0.51, and at least half the valid walk-forward folds (minimum two) beat baseline. These are relaxed display guardrails, not a formal statistical significance test. Otherwise the app shows HOLD / insufficient historical evidence.
+        **Reliability screen:** directional actions are enabled in Research Mode when holdout and walk-forward accuracy are each no more than 1 percentage point below their majority baselines, mean walk-forward balanced accuracy and ROC-AUC are at least 0.51, and at least half the valid walk-forward folds (minimum two) beat baseline. These are display guardrails, not a formal statistical significance test. Otherwise Research Mode shows HOLD / insufficient historical evidence.
+
+        **Presentation Demo Mode:** an optional demonstration switch displays BUY when the latest model probability is at least 0.50 and SELL / AVOID otherwise. It bypasses the historical reliability gate for the displayed demo label only; it does not alter training, validation, test metrics, or backtesting. The label is explicitly marked as demo-only and is not a validated trading signal.
 
         **Backtest execution:** features use information through close(t); trades enter at next session's open and exit at next session's close. This avoids assuming an impossible fill at an already-observed close.
 

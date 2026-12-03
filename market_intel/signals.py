@@ -67,11 +67,23 @@ def classify_signal(
     probability: float,
     validation_threshold: float,
     historical_edge_confirmed: bool,
+    presentation_mode: bool = False,
 ) -> Tuple[str, str]:
-    """Classify the latest estimate while preserving HOLD when screening fails."""
+    """Classify the latest estimate; optional demo mode bypasses the reliability gate."""
     probability = float(probability)
     if not 0.0 <= probability <= 1.0:
         raise ValueError("probability must be between 0 and 1.")
+
+    if presentation_mode:
+        if probability >= 0.50:
+            return (
+                "DEMO BUY — MODEL DIRECTION ONLY",
+                "The model probability is at least 50%. This presentation-only label bypasses historical reliability checks and is not a validated trading signal.",
+            )
+        return (
+            "DEMO SELL — MODEL DIRECTION ONLY",
+            "The model probability is below 50%. This presentation-only label bypasses historical reliability checks and is not a validated trading signal.",
+        )
 
     buy_threshold, sell_threshold = get_signal_thresholds(validation_threshold)
 

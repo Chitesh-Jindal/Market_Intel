@@ -59,6 +59,19 @@ class SignalThresholdTests(unittest.TestCase):
         self.assertEqual(classify_signal(0.50, 0.50, True)[0], "HOLD")
         self.assertTrue(classify_signal(0.70, 0.50, False)[0].startswith("HOLD"))
 
+    def test_demo_mode_shows_model_direction_even_when_gate_fails(self):
+        self.assertTrue(
+            classify_signal(0.70, 0.50, False, presentation_mode=True)[0].startswith("DEMO BUY")
+        )
+        self.assertTrue(
+            classify_signal(0.30, 0.50, False, presentation_mode=True)[0].startswith("DEMO SELL")
+        )
+
+    def test_demo_mode_uses_fixed_half_probability_boundary(self):
+        self.assertTrue(
+            classify_signal(0.50, 0.60, False, presentation_mode=True)[0].startswith("DEMO BUY")
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
