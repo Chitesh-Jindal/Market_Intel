@@ -69,8 +69,8 @@ def get_signal_thresholds(validation_threshold: float) -> Tuple[float, float]:
     if not 0.0 <= threshold <= 1.0:
         raise ValueError("validation_threshold must be between 0 and 1.")
 
-    buy_threshold = min(1.0, threshold + NEUTRAL_MARGIN)
-    sell_threshold = max(0.0, threshold - NEUTRAL_MARGIN)
+    buy_threshold = round(min(1.0, threshold + NEUTRAL_MARGIN), 6)
+    sell_threshold = round(max(0.0, threshold - NEUTRAL_MARGIN), 6)
     return buy_threshold, sell_threshold
 
 
