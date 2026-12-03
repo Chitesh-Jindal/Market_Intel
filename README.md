@@ -16,7 +16,8 @@ It investigates whether information available at the end of a trading session ca
 - Chronological train/validation/test evaluation with validation-based model and threshold selection
 - Expanding-window walk-forward evaluation
 - Transaction-cost-aware backtesting against Buy & Hold and Momentum baselines
-- Transparent reliability checks with moderately relaxed BUY/SELL eligibility rules
+- Directional BUY/SELL/HOLD classification with a neutral band around the validation-selected threshold
+- A non-blocking historical reliability score based on holdout and walk-forward checks
 
 ## Project structure
 
@@ -105,23 +106,21 @@ Features are calculated using information available through the current session'
 
 ### Signal decisions and reliability checks
 
-The dashboard keeps a neutral HOLD zone rather than treating every model classification as a trade. The BUY probability floor is 55% and the SELL / AVOID ceiling is 45%; the validation-selected classification threshold can make either boundary stricter. A BUY requires a probability at or above the higher of 55% and the selected threshold. A SELL / AVOID requires a probability at or below the lower of 45% and the selected threshold.
+The app uses the validation-selected classification threshold as its central decision boundary and adds a 2.5 percentage-point neutral margin on either side. BUY requires probability at or above threshold + 0.025; SELL / AVOID requires probability at or below threshold - 0.025; probabilities inside that band produce HOLD. This is an abstention rule: it avoids treating a probability very close to the model's decision boundary as a confident direction.
 
-Before displaying BUY or SELL / AVOID, the app applies a historical screening gate:
+Historical reliability is reported separately as a score out of five checks:
 
-- Holdout accuracy may be no more than 1 percentage point below the training-majority baseline.
-- Mean walk-forward accuracy may be no more than 1 percentage point below its mean fold baseline.
-- Mean walk-forward balanced accuracy must be at least 0.51.
-- Mean walk-forward ROC-AUC must be at least 0.51.
-- At least half of the valid walk-forward folds, with a minimum of two, must beat their own majority baseline.
+- Holdout accuracy is no more than 1 percentage point below the training-majority baseline.
+- Mean walk-forward accuracy is no more than 1 percentage point below its mean fold baseline.
+- Mean walk-forward balanced accuracy is at least 0.51.
+- Mean walk-forward ROC-AUC is at least 0.51.
+- At least half of the valid walk-forward folds, with a minimum of two, beat their own majority baseline.
 
-The app displays each check as PASS or FAIL. These are screening guardrails, not a statistical significance test or a guarantee of profitability. Probabilities are not guaranteed to be calibrated.
-
-For presentations, an optional **Presentation Demo Mode** is available in the sidebar. It displays a demo BUY direction when the latest model probability is at least 50%, and a demo SELL direction otherwise. This bypasses the historical reliability gate for the displayed label only. The mode is visibly marked as demo-only and does not change model training, evaluation results, or backtesting. It must not be presented as a validated trading recommendation.
+Four or five passed checks are labelled strong historical support; two or three are mixed historical evidence; zero or one is weak historical evidence. The score does not block the latest directional output. This avoids converting every signal to HOLD because one historical check failed, while preserving the failed check as visible evidence. These checks are not a statistical significance test or a guarantee of profitability. Probabilities are not guaranteed to be calibrated.
 
 ### Backtesting
 
-Because a signal is available only after the current session closes, simulated positions enter at the next session's open and exit at that session's close. Transaction costs are included. The ML backtest uses the same BUY and SELL probability boundaries displayed in the dashboard. Results are compared with Buy & Hold and Momentum strategies.
+Because a signal is available only after the current session closes, simulated positions enter at the next session's open and exit at that session's close. Transaction costs are included. The ML backtest uses the same validation-centred neutral band displayed in the dashboard. Results are compared with Buy & Hold and Momentum strategies.
 
 The classification target (close-to-close) and simulated trade return (next-open-to-close) are related but not identical measurements.
 
