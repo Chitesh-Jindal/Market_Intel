@@ -39,8 +39,8 @@ def _strategy_metrics(equity: pd.Series, daily_returns: pd.Series, name: str,
     }
 
 
-def run_backtest(test_rows: pd.DataFrame, probabilities, buy_threshold=0.60,
-                 transaction_cost=TRANSACTION_COST):
+def run_backtest(test_rows: pd.DataFrame, probabilities, buy_threshold=0.55,
+                 sell_threshold=0.45, transaction_cost=TRANSACTION_COST):
     """Backtest signals generated at close(t), executed at open(t+1), exited at close(t+1).
 
     The model target remains close(t) -> close(t+1). The executable backtest
@@ -54,6 +54,8 @@ def run_backtest(test_rows: pd.DataFrame, probabilities, buy_threshold=0.60,
         raise ValueError("Test rows and prediction probabilities must have equal lengths.")
     if not 0.0 < buy_threshold < 1.0:
         raise ValueError("buy_threshold must be between 0 and 1.")
+    if not 0.0 <= sell_threshold < buy_threshold:
+        raise ValueError("sell_threshold must be non-negative and lower than buy_threshold.")
     if not 0.0 <= transaction_cost < 1.0:
         raise ValueError("transaction_cost must be between 0 and 1.")
     required = ["Next_Session_Open", "Next_Session_Close", "Return_20D"]
@@ -111,7 +113,7 @@ def run_backtest(test_rows: pd.DataFrame, probabilities, buy_threshold=0.60,
 
     signal_counts = {
         "BUY": int(np.sum(probabilities >= buy_threshold)),
-        "HOLD": int(np.sum((probabilities > 1 - buy_threshold) & (probabilities < buy_threshold))),
-        "SELL / CASH": int(np.sum(probabilities <= 1 - buy_threshold)),
+        "HOLD": int(np.sum((probabilities > sell_threshold) & (probabilities < buy_threshold))),
+        "SELL / CASH": int(np.sum(probabilities <= sell_threshold)),
     }
     return equity_curves, metrics, signal_counts
