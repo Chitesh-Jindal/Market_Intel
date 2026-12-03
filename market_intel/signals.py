@@ -1,17 +1,14 @@
-"""Probability-based action rules and historical reliability screening."""
+"""Directional signal classification and non-blocking historical reliability scoring."""
 
 from __future__ import annotations
 
 import math
 from typing import Mapping, Tuple
 
-# Softer action bands retain a neutral zone instead of turning every prediction
-# into a trade. The validation-selected threshold may make either band stricter.
-BUY_PROBABILITY_FLOOR = 0.55
-SELL_PROBABILITY_CEILING = 0.45
+# A narrow neutral band around the validation-selected decision threshold
+# avoids forcing a BUY/SELL label when the model is only marginally on one side.
+NEUTRAL_MARGIN = 0.025
 
-# Historical screening tolerances. Accuracy may be marginally below a naive
-# majority baseline, but repeated discrimination metrics must remain above chance.
 HOLDOUT_BASELINE_TOLERANCE = 0.01
 WALK_FORWARD_BASELINE_TOLERANCE = 0.01
 MIN_BALANCED_ACCURACY = 0.51
@@ -22,8 +19,13 @@ def evaluate_historical_reliability(
     test_metrics: Mapping[str, float],
     baseline_metrics: Mapping[str, float],
     walk_forward_summary: Mapping[str, float],
-) -> Tuple[bool, dict[str, bool]]:
-    """Return an overall screening decision and transparent individual checks."""
+) -> Tuple[int, str, dict[str, bool]]:
+    """Return a 0–5 evidence score, qualitative status, and individual checks.
+
+    Reliability is deliberately diagnostic rather than a hard gate. A single
+    failed holdout or walk-forward check must not erase the model's current
+    directional output.
+    """
     valid_folds = int(walk_forward_summary.get("Folds", 0))
     folds_required = max(2, math.ceil(valid_folds / 2))
 
@@ -49,60 +51,51 @@ def evaluate_historical_reliability(
             and int(walk_forward_summary["Folds Beating Baseline"]) >= folds_required
         ),
     }
-    return all(checks.values()), checks
+
+    score = sum(checks.values())
+    if score >= 4:
+        status = "Strong historical support"
+    elif score >= 2:
+        status = "Mixed historical evidence"
+    else:
+        status = "Weak historical evidence"
+
+    return score, status, checks
 
 
 def get_signal_thresholds(validation_threshold: float) -> Tuple[float, float]:
-    """Combine the validation-selected threshold with softer 55%/45% action bands."""
+    """Create a narrow neutral band around the validation-selected threshold."""
     threshold = float(validation_threshold)
     if not 0.0 <= threshold <= 1.0:
         raise ValueError("validation_threshold must be between 0 and 1.")
 
-    buy_threshold = max(BUY_PROBABILITY_FLOOR, threshold)
-    sell_threshold = min(SELL_PROBABILITY_CEILING, threshold)
+    buy_threshold = min(1.0, threshold + NEUTRAL_MARGIN)
+    sell_threshold = max(0.0, threshold - NEUTRAL_MARGIN)
     return buy_threshold, sell_threshold
 
 
 def classify_signal(
     probability: float,
     validation_threshold: float,
-    historical_edge_confirmed: bool,
-    presentation_mode: bool = False,
 ) -> Tuple[str, str]:
-    """Classify the latest estimate; optional demo mode bypasses the reliability gate."""
+    """Classify probability as BUY, SELL/AVOID, or HOLD using the neutral band."""
     probability = float(probability)
     if not 0.0 <= probability <= 1.0:
         raise ValueError("probability must be between 0 and 1.")
 
-    if presentation_mode:
-        if probability >= 0.50:
-            return (
-                "DEMO BUY — MODEL DIRECTION ONLY",
-                "The model probability is at least 50%. This presentation-only label bypasses historical reliability checks and is not a validated trading signal.",
-            )
-        return (
-            "DEMO SELL — MODEL DIRECTION ONLY",
-            "The model probability is below 50%. This presentation-only label bypasses historical reliability checks and is not a validated trading signal.",
-        )
-
     buy_threshold, sell_threshold = get_signal_thresholds(validation_threshold)
 
-    if not historical_edge_confirmed:
-        return (
-            "HOLD — INSUFFICIENT HISTORICAL EVIDENCE",
-            "At least one historical reliability check failed. Treat the direction estimate as experimental.",
-        )
     if probability >= buy_threshold:
         return (
             "BUY SIGNAL",
-            f"The probability meets the BUY boundary of {buy_threshold:.1%}.",
+            f"The probability is at least {buy_threshold:.1%}, above the neutral band.",
         )
     if probability <= sell_threshold:
         return (
             "SELL / AVOID",
-            f"The probability meets the SELL / AVOID boundary of {sell_threshold:.1%}.",
+            f"The probability is at most {sell_threshold:.1%}, below the neutral band.",
         )
     return (
         "HOLD",
-        f"The probability is between the BUY ({buy_threshold:.1%}) and SELL ({sell_threshold:.1%}) boundaries.",
+        f"The probability falls inside the neutral band ({sell_threshold:.1%}–{buy_threshold:.1%}).",
     )
